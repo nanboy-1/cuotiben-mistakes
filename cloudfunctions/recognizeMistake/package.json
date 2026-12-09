@@ -1,0 +1,9 @@
+{
+  "name": "recognizeMistake",
+  "version": "1.0.0",
+  "description": "拍照识别错题（视觉大模型）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "latest"
+  }
+}

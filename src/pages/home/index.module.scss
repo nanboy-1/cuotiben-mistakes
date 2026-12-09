@@ -1,0 +1,163 @@
+@use '@/styles/variables.scss' as *;
+
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: linear-gradient(180deg, #fff1e6 0%, $color-bg-page 320rpx);
+}
+
+.navBar {
+  flex-shrink: 0;
+  width: 100%;
+  background: linear-gradient(135deg, $color-primary 0%, $color-primary-light 100%);
+  box-shadow: $shadow-float;
+}
+
+.navContent {
+  display: flex;
+  align-items: center;
+  padding: 0 $page-padding;
+}
+
+.greeting {
+  display: block;
+  font-size: 36rpx;
+  font-weight: $font-weight-semibold;
+  color: $color-text-white;
+}
+
+.subGreeting {
+  display: block;
+  font-size: $font-size-sm;
+  color: rgba(255, 255, 255, 0.85);
+  margin-top: 4rpx;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+}
+
+.content {
+  padding: $spacing-lg $page-padding 160rpx;
+}
+
+.statsCard {
+  background: $color-bg-card;
+  border-radius: $radius-lg;
+  box-shadow: $shadow-card;
+  padding: $spacing-lg 0;
+  margin-bottom: $spacing-lg;
+}
+
+.statsRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+}
+
+.statItem {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.statNum {
+  font-size: $font-size-xxl;
+  font-weight: $font-weight-bold;
+  color: $color-primary;
+  line-height: 1.2;
+}
+
+.statLabel {
+  font-size: $font-size-xs;
+  color: $color-text-tertiary;
+  margin-top: 4rpx;
+}
+
+.statDivider {
+  width: 1rpx;
+  height: 56rpx;
+  background: $color-divider;
+}
+
+.entryRow {
+  display: flex;
+  gap: $spacing-md;
+  margin-bottom: $spacing-xl;
+}
+
+.entryCard {
+  flex: 1;
+  border-radius: $radius-lg;
+  padding: $spacing-lg $spacing-md;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-shadow: $shadow-card;
+  transition: all $transition-base;
+
+  &:active {
+    transform: scale(0.97);
+    opacity: 0.9;
+  }
+}
+
+.entryCamera {
+  background: linear-gradient(135deg, $color-primary 0%, $color-primary-light 100%);
+}
+
+.entryManual {
+  background: $color-bg-card;
+  border: 1rpx solid $color-border;
+}
+
+.entryIcon {
+  font-size: 56rpx;
+  margin-bottom: $spacing-xs;
+}
+
+.entryTitle {
+  font-size: $font-size-md;
+  font-weight: $font-weight-semibold;
+  margin-bottom: 4rpx;
+}
+
+.entryCamera .entryTitle {
+  color: $color-text-white;
+}
+
+.entryManual .entryTitle {
+  color: $color-text-primary;
+}
+
+.entryDesc {
+  font-size: $font-size-xs;
+}
+
+.entryCamera .entryDesc {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.entryManual .entryDesc {
+  color: $color-text-tertiary;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: $spacing-md;
+}
+
+.sectionTitle {
+  font-size: $font-size-lg;
+  font-weight: $font-weight-semibold;
+  color: $color-text-primary;
+}
+
+.sectionMore {
+  font-size: $font-size-sm;
+  color: $color-primary;
+}
