@@ -22,26 +22,26 @@ export default defineAppConfig({
       {
         pagePath: 'pages/home/index',
         text: '首页',
-        iconPath: 'assets/tabbar/home.svg',
-        selectedIconPath: 'assets/tabbar/home-selected.svg'
+        iconPath: 'assets/tabbar/home.png',
+        selectedIconPath: 'assets/tabbar/home-selected.png'
       },
       {
         pagePath: 'pages/mistakes/index',
         text: '错题本',
-        iconPath: 'assets/tabbar/book.svg',
-        selectedIconPath: 'assets/tabbar/book-selected.svg'
+        iconPath: 'assets/tabbar/book.png',
+        selectedIconPath: 'assets/tabbar/book-selected.png'
       },
       {
         pagePath: 'pages/review/index',
         text: '复习',
-        iconPath: 'assets/tabbar/review.svg',
-        selectedIconPath: 'assets/tabbar/review-selected.svg'
+        iconPath: 'assets/tabbar/review.png',
+        selectedIconPath: 'assets/tabbar/review-selected.png'
       },
       {
         pagePath: 'pages/mine/index',
         text: '我的',
-        iconPath: 'assets/tabbar/mine.svg',
-        selectedIconPath: 'assets/tabbar/mine-selected.svg'
+        iconPath: 'assets/tabbar/mine.png',
+        selectedIconPath: 'assets/tabbar/mine-selected.png'
       }
     ]
   }

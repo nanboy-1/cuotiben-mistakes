@@ -1,24 +1,24 @@
 const cloud = require('wx-server-sdk')
-cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const https = require('https')
-const http = require('http')
-const { URL } = require('url')
+
+cloud.init({
+  env: cloud.DYNAMIC_CURRENT_ENV,
+  timeout: 60000
+})
 
 /**
- * 拍照自动识别错题云函数
- * 调用视觉大模型（默认通义千问 qwen-vl-plus，OpenAI 兼容接口），
- * 从图片中提取：学科 / 题型 / 知识点 / 题目 / 正确答案 / 孩子写错的答案。
+ * 拍照自动识别错题云函数，使用腾讯大模型视觉能力（TokenHub）。
  *
- * 环境变量配置（在云函数控制台或 MCP 设置）：
- *   AI_API_KEY  - 必须，模型服务商的 API Key（如 DashScope 的 APIKey）
- *   AI_BASE_URL - 可选，默认 https://dashscope.aliyuncs.com/compatible-mode/v1
- *                 智谱: https://open.bigmodel.cn/api/paas/v4   模型改 glm-4v
- *                 豆包: https://ark.cn-beijing.volces.com/api/v3  模型改对应 endpoint id
- *   AI_MODEL    - 可选，默认 qwen-vl-plus
+ * 环境变量：
+ *   HUNYUAN_API_KEY  - 腾讯云 TokenHub API Key（必填，兼容原有 AI_API_KEY）
+ *   HUNYUAN_BASE_URL - 可选，默认 TokenHub OpenAI 兼容接口
+ *   HUNYUAN_MODEL    - 可选，默认 hy4-flash（支持视觉理解）
  */
-const AI_BASE_URL = (process.env.AI_BASE_URL || 'https://dashscope.aliyuncs.com/compatible-mode/v1').replace(/\/$/, '')
-const AI_API_KEY = process.env.AI_API_KEY || ''
-const AI_MODEL = process.env.AI_MODEL || 'qwen-vl-plus'
+const API_KEY = (process.env.HUNYUAN_API_KEY || process.env.AI_API_KEY || '')
+  .trim()
+  .replace(/^["']|["']$/g, '')
+const BASE_URL = process.env.HUNYUAN_BASE_URL || 'https://tokenhub.tencentmaas.com/v1'
+const MODEL = process.env.HUNYUAN_MODEL || 'hy4-flash'
 
 const PROMPT = [
   '你是一名小学一年级的作业辅导老师。请识别图片中的错题，提取信息并返回严格的 JSON（不要使用 markdown 代码块，不要额外解释）。',
@@ -27,48 +27,9 @@ const PROMPT = [
   '只返回这一个 JSON 对象。'
 ].join('\n')
 
-function postJSON(urlStr, body, apiKey) {
-  return new Promise((resolve, reject) => {
-    const u = new URL(urlStr)
-    const lib = u.protocol === 'https:' ? https : http
-    const data = Buffer.from(body, 'utf8')
-    const req = lib.request(
-      {
-        method: 'POST',
-        hostname: u.hostname,
-        port: u.port || (u.protocol === 'https:' ? 443 : 80),
-        path: u.pathname + u.search,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Length': data.length
-        },
-        timeout: 30000
-      },
-      (res) => {
-        let chunks = ''
-        res.on('data', (c) => (chunks += c))
-        res.on('end', () => {
-          try {
-            resolve(JSON.parse(chunks))
-          } catch (e) {
-            reject(new Error('模型返回解析失败: ' + chunks.slice(0, 200)))
-          }
-        })
-      }
-    )
-    req.on('error', reject)
-    req.on('timeout', () => {
-      req.destroy(new Error('请求模型超时'))
-    })
-    req.write(data)
-    req.end()
-  })
-}
-
+// 从模型返回的文本里抠出 JSON（兼容 ```json 包裹 / 前后多余解释）
 function extractJSON(text) {
   if (!text) return null
-  // 去掉可能的 markdown 代码块标记
   const cleaned = String(text).replace(/```json/gi, '').replace(/```/g, '').trim()
   const start = cleaned.indexOf('{')
   const end = cleaned.lastIndexOf('}')
@@ -80,62 +41,134 @@ function extractJSON(text) {
   }
 }
 
+// 规范化字段，避免把模型编出来的非法枚举写进数据库
+function normalize(parsed) {
+  const validSubjects = ['语文', '数学', '英语', '其他']
+  const validTypes = ['选择题', '填空题', '计算题', '应用题', '看图写话', '其他']
+  return {
+    subject: validSubjects.includes(parsed.subject) ? parsed.subject : '其他',
+    questionType: validTypes.includes(parsed.questionType) ? parsed.questionType : '其他',
+    knowledgePoint: parsed.knowledgePoint || '',
+    content: parsed.content || '',
+    answer: parsed.answer || '',
+    wrongAnswer: parsed.wrongAnswer || ''
+  }
+}
+
+function postJSON(url, payload, apiKey) {
+  return new Promise((resolve, reject) => {
+    const target = new URL(url)
+    const body = JSON.stringify(payload)
+    const req = https.request(
+      {
+        protocol: target.protocol,
+        hostname: target.hostname,
+        port: target.port || 443,
+        path: `${target.pathname}${target.search}`,
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Length': Buffer.byteLength(body)
+        }
+      },
+      (res) => {
+        let raw = ''
+        res.on('data', (chunk) => {
+          raw += chunk
+        })
+        res.on('end', () => {
+          let result
+          try {
+            result = JSON.parse(raw)
+          } catch (e) {
+            reject(new Error(`视觉模型返回了无效响应（HTTP ${res.statusCode}）`))
+            return
+          }
+          if (res.statusCode < 200 || res.statusCode >= 300) {
+            const apiError = result.error || {}
+            const detail = apiError.message || apiError.code || result.message
+            reject(new Error(`视觉模型请求失败（HTTP ${res.statusCode}）${detail ? `：${detail}` : ''}`))
+            return
+          }
+          resolve(result)
+        })
+      }
+    )
+    req.on('error', reject)
+    req.setTimeout(60000, () => req.destroy(new Error('视觉模型请求超时')))
+    req.write(body)
+    req.end()
+  })
+}
+
 exports.main = async (event) => {
   try {
-    if (!AI_API_KEY) {
-      return { code: -1, message: '云函数未配置 AI_API_KEY 环境变量，请先在云函数控制台设置后再使用识别功能。', data: null }
-    }
     const fileID = event && event.fileID
     if (!fileID) {
       return { code: -1, message: '缺少图片 fileID', data: null }
     }
 
-    // 1. 从云存储下载图片
+    if (!API_KEY) {
+      return {
+        code: -1,
+        message: '云函数未配置 HUNYUAN_API_KEY，请在云函数环境变量中配置后重试。',
+        data: null
+      }
+    }
+
+    // 1. 下载云存储中的图片，转成 data URL 传给视觉模型
     const dl = await cloud.downloadFile({ fileID })
     const buffer = dl.fileContent
     if (!buffer || buffer.length === 0) {
       return { code: -1, message: '图片下载失败', data: null }
     }
-    const base64 = buffer.toString('base64')
-    const dataUrl = `data:image/jpeg;base64,${base64}`
+    const dataUrl = `data:image/jpeg;base64,${buffer.toString('base64')}`
 
-    // 2. 调用视觉大模型
-    const body = JSON.stringify({
-      model: AI_MODEL,
-      messages: [
+    // 2. 调用腾讯大模型视觉能力（OpenAI 兼容接口）
+    const callModel = async (prompt) => {
+      const res = await postJSON(
+        `${BASE_URL.replace(/\/+$/, '')}/chat/completions`,
         {
-          role: 'user',
-          content: [
-            { type: 'text', text: PROMPT },
-            { type: 'image_url', image_url: { url: dataUrl } }
+          model: MODEL,
+          temperature: 0.2,
+          messages: [
+            {
+              role: 'user',
+              content: [
+                { type: 'text', text: prompt },
+                { type: 'image_url', image_url: { url: dataUrl } }
+              ]
+            }
           ]
-        }
-      ],
-      temperature: 0.2,
-      max_tokens: 1000
-    })
+        },
+        API_KEY
+      )
+      const message = res && res.choices && res.choices[0] && res.choices[0].message
+      return (message && message.content) || ''
+    }
 
-    const resp = await postJSON(`${AI_BASE_URL}/chat/completions`, body, AI_API_KEY)
-    const content = resp && resp.choices && resp.choices[0] && resp.choices[0].message && resp.choices[0].message.content
-    const parsed = extractJSON(content)
+    const text = await callModel(PROMPT)
+    const parsed = extractJSON(text)
     if (!parsed) {
-      return { code: -1, message: '识别结果解析失败，请重试', data: null }
+      return {
+        code: -1,
+        message: `模型未返回可解析的结果。模型原文：${String(text).slice(0, 100) || '(空)'}`,
+        data: null
+      }
     }
 
-    // 3. 规范化字段
-    const validSubjects = ['语文', '数学', '英语', '其他']
-    const validTypes = ['选择题', '填空题', '计算题', '应用题', '看图写话', '其他']
-    const data = {
-      subject: validSubjects.includes(parsed.subject) ? parsed.subject : '其他',
-      questionType: validTypes.includes(parsed.questionType) ? parsed.questionType : '其他',
-      knowledgePoint: parsed.knowledgePoint || '',
-      content: parsed.content || '',
-      answer: parsed.answer || '',
-      wrongAnswer: parsed.wrongAnswer || ''
-    }
-    return { code: 0, message: 'ok', data }
+    return { code: 0, message: 'ok', data: normalize(parsed) }
   } catch (e) {
     console.error('[recognizeMistake] error:', e)
-    return { code: -1, message: e.message || '识别失败', data: null }
+    const raw = (e && (e.message || e.errMsg)) || '识别失败'
+    const hint = /HTTP 401|Incorrect API key/i.test(raw)
+      ? '；请确认 HUNYUAN_API_KEY 是 tokenhub 控制台（console.cloud.tencent.com/tokenhub/apikey）里有效且未禁用的 Key'
+      : ''
+    return {
+      code: -1,
+      message: `${raw}（腾讯混元视觉模型 ${MODEL}）${hint}`,
+      data: null
+    }
   }
 }

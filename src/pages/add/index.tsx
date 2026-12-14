@@ -32,6 +32,8 @@ const AddPage: React.FC = () => {
   const [recognized, setRecognized] = useState(false)
   const [saving, setSaving] = useState(false)
   const autoRecognized = useRef(false)
+  // 始终指向最新一次渲染的保存函数，供识别确认弹层回调使用
+  const saveRef = useRef<() => void>(() => {})
 
   // 拍照模式进入时自动拉起相机
   useEffect(() => {
@@ -104,7 +106,17 @@ const AddPage: React.FC = () => {
       if (result.wrongAnswer) setWrongAnswer(result.wrongAnswer)
       setRecognized(true)
       Taro.hideLoading()
-      Taro.showToast({ title: '识别完成，请核对', icon: 'success' })
+      const { confirm } = await Taro.showModal({
+        title: '请确认识别结果',
+        content: `题目：${result.content || '未识别到'}\n\n孩子的答案：${result.wrongAnswer || '未识别到'}\n\nAI 给出的正确答案：${result.answer || '未识别到'}`,
+        confirmText: '确认保存',
+        cancelText: '我要修改'
+      })
+      if (confirm) {
+        setTimeout(() => saveRef.current(), 200)
+      } else {
+        Taro.showToast({ title: '可直接在下方修改后保存', icon: 'none' })
+      }
     } catch (e: any) {
       Taro.hideLoading()
       console.error('[Add] recognize error', e)
@@ -155,6 +167,7 @@ const AddPage: React.FC = () => {
       setSaving(false)
     }
   }
+  saveRef.current = handleSave
 
   return (
     <View className={styles.page}>

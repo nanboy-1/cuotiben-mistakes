@@ -4,6 +4,6 @@
   "description": "拍照识别错题（视觉大模型）",
   "main": "index.js",
   "dependencies": {
-    "wx-server-sdk": "latest"
+    "wx-server-sdk": "^4.0.1"
   }
 }

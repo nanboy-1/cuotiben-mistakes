@@ -3,8 +3,8 @@ import { mocks } from '@/data'
 
 const isWeapp = process.env.TARO_ENV === 'weapp'
 
-// 云开发环境 ID：部署云函数后由 MCP envQuery 获取并填入
-export const CLOUD_ENV = ''
+// 云开发环境 ID（微信云开发 → 概览中查看）
+export const CLOUD_ENV = 'cloud1-d0g0sq27lbf591204'
 
 let cloudInited = false
 
